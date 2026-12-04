@@ -5,10 +5,10 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
-<meta name="eins-version" content="8">
+<meta name="eins-version" content="9">
 <script>
 /* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
-(()=>{const V='8';
+(()=>{const V='9';
   try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
     if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
@@ -95,10 +95,10 @@ input:focus{border-color:var(--y);outline:0}
 .win{text-align:center;padding:22px;border-radius:20px;background:#00000038;border:1px solid var(--line)}
 .win h2{font:700 clamp(32px,6vw,48px)/1.05 Fredoka,sans-serif;margin:0 0 4px}
 .foes{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:14px 0}
-.foe{display:grid;gap:4px;justify-items:center;min-width:112px;padding:10px 12px;border-radius:16px;background:#00000029;border:2px solid transparent}
+.foe{display:grid;gap:6px;justify-items:center;min-width:150px;padding:10px 14px;border-radius:16px;background:#00000029;border:2px solid transparent}
 .foe.now{border-color:var(--ink);background:#ffffff14}
 .foe .n{font-weight:800;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fan{position:relative;padding:4px 18px 0 0}.mini{display:flex;height:36px;--cw:24px}.mini .card{border-width:2px;margin-left:var(--ov,-14px);box-shadow:0 2px 4px #0006}.mini .card:first-child{margin-left:0}.mini .card::before{display:none}.mini .cm{display:none}
+.fan{position:relative;padding:8px 20px 4px 0}.mini{display:flex;--cw:48px;--fw:170px}.mini .card{margin-left:calc(max(var(--cw) * -0.88, min(var(--cw) * -0.5, (var(--fw) - var(--cw)) / max(var(--n) - 1, 1) - var(--cw))));box-shadow:-3px 4px 8px #0006}.mini .card:first-child{margin-left:0}
 .cnt{position:absolute;top:-6px;right:-4px;min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:var(--ink);color:#24152a;font:700 18px/30px Fredoka,sans-serif;text-align:center;box-shadow:0 3px 8px #0007}.cnt.one{background:var(--y)}
 .foe .k{font-size:13px;color:var(--mute)}
 .sm{min-height:36px;padding:6px 12px;border-radius:10px;font-size:13px;font-weight:800;border:0}
@@ -128,7 +128,7 @@ input:focus{border-color:var(--y);outline:0}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cols button{min-height:72px;border-radius:14px;border:3px solid #fff;font-weight:800;font-size:17px;color:#fff;background:var(--rc)}
 @media(min-width:700px) and (min-height:900px){.hand{--cw:96px}.mid{--cw:136px}.foe{min-width:130px}}
-@media(max-width:600px){.hand{--cw:60px;justify-content:flex-start}.mid{--cw:84px}.foe{min-width:96px;padding:8px}.logo{font-size:22px}.info{justify-items:center;text-align:center}}
+@media(max-width:600px){.mini{--cw:34px;--fw:104px}.hand{--cw:60px;justify-content:flex-start}.mid{--cw:84px}.foe{min-width:96px;padding:8px}.logo{font-size:22px}.info{justify-items:center;text-align:center}}
 </style>
 <main id="table"></main>
 
@@ -387,7 +387,7 @@ function play(){const pr=present(),si=seatOf(me.pid),seat=G.seats[si],inS=si>=0,
   const order=inS?G.seats.map((_,i)=>G.seats[(si+i)%G.seats.length]).slice(1):G.seats;
   const foes=order.map(s=>{const n=cnt(s.pid),now=G.seats[G.turn]===s;
     return `<div class="foe ${now?'now':''}" data-pid="${esc(s.pid)}"><span class="n">${esc(s.name)}</span>
-    <div class="fan"><div class="mini" style="--ov:${n>1?Math.min(-10,Math.round(Math.min(9,90/(Math.min(n,20)-1))-24)):-14}px">${Array.from({length:Math.min(n,20)},()=>backHTML()).join('')}</div><b class="cnt ${n===1?'one':''}" aria-label="${n} Karten">${n}</b></div>
+    <div class="fan"><div class="mini" style="--n:${Math.min(n,20)}">${Array.from({length:Math.min(n,20)},()=>backHTML()).join('')}</div><b class="cnt ${n===1?'one':''}" aria-label="${n} Karten">${n}</b></div>
     <span class="k">${n===1?'Letzte Karte!':n+' Karten'} ${seatTags(s,pr)}</span>
     ${G.uno===s.pid&&inS?`<button class="sm catch" data-a="catch" ${b?'disabled':''}>Erwischt! +2</button>`:''}
     ${!s.bot&&mode!=='solo'&&!pr.has(s.pid)&&inS&&s.pid!==G.host?`<button class="sm alt" data-a="tobot" data-p="${esc(s.pid)}">Bot übernimmt</button>`:''}</div>`}).join('');
