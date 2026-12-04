@@ -5,6 +5,15 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
+<meta name="eins-version" content="4">
+<script>
+/* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
+(()=>{const V='4';
+  try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
+  fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
+    if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
+    if(seen!==m[1])location.replace(location.pathname+'?r='+Date.now()+location.hash)}).catch(()=>{})})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -137,7 +146,6 @@ const me={pid:st('sessionStorage','eins.pid')||'p'+rid(8),name:clip(st('localSto
 st('sessionStorage','eins.pid',me.pid);
 const hasNet=!!(window.mqtt&&typeof window.mqtt.connect==='function');
 me.key=st('sessionStorage','eins.key')||rid(12);st('sessionStorage','eins.key',me.key);
-const VER='3';
 let cl=null,hostCl=[],bi=0,brokerAt=0,G=null,code='',mode='',online=false,copied=false,an=0,pendN=0,pendAt=0,pickFor=null,joinAt=0,lastSig='',lastPile=-1,lastData=0,lastPing=0;
 const conns=new Map(),gone={};
 
@@ -289,7 +297,7 @@ $('#own').addEventListener('click',()=>{invite='';lobbyMode()});
 function leave(){try{cl&&cl.end(true)}catch(_){}for(const c of hostCl){try{c.end(true)}catch(_){}}
   cl=null;hostCl=[];conns.clear();G=null;code='';mode='';online=false;invite='';st('sessionStorage','eins.host',null);st('sessionStorage','eins.join',null);
   try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}lobbyMode();show(false)}
-const link=()=>location.origin+location.pathname+'?v='+VER+'#raum-'+code;
+const link=()=>location.origin+location.pathname+'#raum-'+code;
 function cpMsg(t){const m=$('#cpm');if(m)m.textContent=t}
 function copyLink(){const u=link(),i=$('#lnk');
   const fb=()=>{if(i){i.focus();i.setSelectionRange(0,u.length);try{if(document.execCommand('copy')){cpMsg('Link kopiert ✓');return}}catch(e){}}
