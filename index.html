@@ -82,6 +82,7 @@ input:focus{border-color:var(--y);outline:0}
 .seats .n{font-weight:800;margin-right:auto;overflow-wrap:anywhere}
 .tag{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:#ffffff1a;color:var(--mute);white-space:nowrap}
 .x{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:18px}
+.share{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.share input{flex:1 1 220px;font-size:14px}
 .win{text-align:center;padding:22px;border-radius:20px;background:#00000038;border:1px solid var(--line)}
 .win h2{font:700 clamp(32px,6vw,48px)/1.05 Fredoka,sans-serif;margin:0 0 4px}
 .foes{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:14px 0}
@@ -136,6 +137,7 @@ const me={pid:st('sessionStorage','eins.pid')||'p'+rid(8),name:clip(st('localSto
 st('sessionStorage','eins.pid',me.pid);
 const hasNet=!!(window.mqtt&&typeof window.mqtt.connect==='function');
 me.key=st('sessionStorage','eins.key')||rid(12);st('sessionStorage','eins.key',me.key);
+const VER='3';
 let cl=null,hostCl=[],bi=0,brokerAt=0,G=null,code='',mode='',online=false,copied=false,an=0,pendN=0,pendAt=0,pickFor=null,joinAt=0,lastSig='',lastPile=-1,lastData=0,lastPing=0;
 const conns=new Map(),gone={};
 
@@ -287,9 +289,13 @@ $('#own').addEventListener('click',()=>{invite='';lobbyMode()});
 function leave(){try{cl&&cl.end(true)}catch(_){}for(const c of hostCl){try{c.end(true)}catch(_){}}
   cl=null;hostCl=[];conns.clear();G=null;code='';mode='';online=false;invite='';st('sessionStorage','eins.host',null);st('sessionStorage','eins.join',null);
   try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}lobbyMode();show(false)}
-function copyLink(){const u=location.origin+location.pathname+'#raum-'+code;
-  const done=()=>{copied=true;lastSig='';render();setTimeout(()=>{copied=false;lastSig='';render()},1800)};
-  if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{})}
+const link=()=>location.origin+location.pathname+'?v='+VER+'#raum-'+code;
+function cpMsg(t){const m=$('#cpm');if(m)m.textContent=t}
+function copyLink(){const u=link(),i=$('#lnk');
+  const fb=()=>{if(i){i.focus();i.setSelectionRange(0,u.length);try{if(document.execCommand('copy')){cpMsg('Link kopiert ✓');return}}catch(e){}}
+    cpMsg('Link ist markiert – jetzt selbst kopieren (Strg+C oder lange drücken).')};
+  try{if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(()=>cpMsg('Link kopiert ✓'),fb);else fb()}catch(e){fb()}}
+function shareLink(){try{navigator.share({title:'Eins!',text:'Spiel mit mir Eins! – Tisch '+code,url:link()}).catch(()=>{})}catch(e){copyLink()}}
 lobbyMode();
 try{const h=JSON.parse(st('sessionStorage','eins.host')||'null');
   if(hasNet&&h&&/^[A-Z0-9]{4}$/.test(h.code)&&validG(h.G)){mode='host';code=h.code;G=h.G;G.host=me.pid;hostNet();show(true)}
@@ -304,7 +310,7 @@ function render(){if($('#table').style.display!=='flex')return;
   $('#table').innerHTML=head()+(G?(G.ph==='play'?play():lobby()):waiting())+picker();
   const h2=document.querySelector('.hand');if(h2)h2.scrollLeft=sl}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
-  ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span><button class="btn ghost sm" data-a="copy">${copied?'Link kopiert ✓':'Link kopieren'}</button>`:'<span class="chip">Allein gegen Bots</span>'}
+  ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span>`:'<span class="chip">Allein gegen Bots</span>'}
   <button class="btn ghost sm" data-a="leave">Tisch verlassen</button></header>`}
 function waiting(){const late=Date.now()-joinAt>12000,net=!!(cl&&cl.connected);
   const h=!net?'Verbinde mit dem Server …':late?'Tisch '+esc(code)+' antwortet nicht':'Suche den Tisch '+esc(code)+' …';
@@ -315,7 +321,8 @@ function lobby(){const pr=present(),inS=seatOf(me.pid)>=0,b=busy()?'disabled':''
   const w=G.ph==='end'?`<div class="win">${cardHTML('wW','','style="--cw:70px;margin:0 auto 10px"','div')}<h2>${esc(nm(G.win))} gewinnt!</h2><p class="note">Siege bisher stehen neben den Namen.</p></div>`:'';
   return `<section class="panel">${w}
   <div><h2 class="turn" style="margin:0 0 4px">${G.ph==='end'?'Nächste Runde':'Am Tisch'} · ${G.seats.length}/8</h2>
-  <p class="note">${mode!=='solo'?`Schick deinen Freunden den Link (oben „Link kopieren“) oder den Code <b>${esc(code)}</b>. Wer beitritt, erscheint hier automatisch. Lass diese Seite offen, solange ihr spielt – dein Gerät leitet den Tisch.`:'Du spielst allein gegen Bots.'}</p></div>
+  <p class="note">${mode!=='solo'?`Schick deinen Freunden diesen Link. Wer beitritt, erscheint hier automatisch. Lass diese Seite offen, solange ihr spielt – dein Gerät leitet den Tisch.`:'Du spielst allein gegen Bots.'}</p>
+  ${mode!=='solo'?`<div class="share"><input id="lnk" readonly value="${esc(link())}" aria-label="Einladungslink"><button class="btn" data-a="copy">Kopieren</button>${navigator.share?'<button class="btn ghost" data-a="share">Teilen …</button>':''}</div><p class="note" id="cpm" aria-live="polite"></p>`:''}</div>
   <ul class="seats">${G.seats.map(s=>`<li><span class="n">${esc(s.name)}</span>${seatTags(s,pr)}<span class="tag">${Number(s.w)||0} ${Number(s.w)===1?'Sieg':'Siege'}</span>${s.bot&&inS?`<button class="x" data-a="rm" data-p="${esc(s.pid)}" aria-label="${esc(s.name)} entfernen" ${b}>×</button>`:''}</li>`).join('')}</ul>
   ${inS?`<div class="acts"><button class="btn ghost" data-a="addbot" ${G.seats.length>=8?'disabled':b}>+ Bot dazusetzen</button>
   <button class="btn" data-a="start" ${G.seats.length<2?'disabled':b}>${G.ph==='end'?'Nächste Runde starten':'Spiel starten'}</button></div>
@@ -353,6 +360,7 @@ $('#table').addEventListener('click',e=>{const el=e.target.closest('[data-a]');i
   if(a==='nopick'){if(e.target!==el)return;pickFor=null;lastSig='';render();return}
   if(a==='leave'){leave();return}
   if(a==='copy'){copyLink();return}
+  if(a==='share'){shareLink();return}
   if(a==='play'){const c=el.dataset.c;if(c[0]==='w'){pickFor=c;lastSig='';render()}else act({k:'play',c});return}
   if(a==='col'){const c=pickFor;pickFor=null;lastSig='';act({k:'play',c,col:el.dataset.col});return}
   if(['rm','tobot'].includes(a)){act({k:a,p:el.dataset.p});return}
