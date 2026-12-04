@@ -5,10 +5,10 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
-<meta name="eins-version" content="7">
+<meta name="eins-version" content="8">
 <script>
 /* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
-(()=>{const V='7';
+(()=>{const V='8';
   try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
     if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
@@ -98,7 +98,8 @@ input:focus{border-color:var(--y);outline:0}
 .foe{display:grid;gap:4px;justify-items:center;min-width:112px;padding:10px 12px;border-radius:16px;background:#00000029;border:2px solid transparent}
 .foe.now{border-color:var(--ink);background:#ffffff14}
 .foe .n{font-weight:800;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mini{display:flex;height:34px;--cw:22px}.mini .card{border-width:2px;margin-left:-14px;box-shadow:0 2px 4px #0006}.mini .card:first-child{margin-left:0}.mini .card::before{display:none}.mini .cm{display:none}
+.fan{position:relative;padding:4px 18px 0 0}.mini{display:flex;height:36px;--cw:24px}.mini .card{border-width:2px;margin-left:var(--ov,-14px);box-shadow:0 2px 4px #0006}.mini .card:first-child{margin-left:0}.mini .card::before{display:none}.mini .cm{display:none}
+.cnt{position:absolute;top:-6px;right:-4px;min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:var(--ink);color:#24152a;font:700 18px/30px Fredoka,sans-serif;text-align:center;box-shadow:0 3px 8px #0007}.cnt.one{background:var(--y)}
 .foe .k{font-size:13px;color:var(--mute)}
 .sm{min-height:36px;padding:6px 12px;border-radius:10px;font-size:13px;font-weight:800;border:0}
 .catch{background:var(--r);color:#fff}.alt{background:#ffffff1f}
@@ -326,7 +327,12 @@ let animOn=st('localStorage','eins.anim')!=='0';
 const calm=()=>!animOn;
 const EASE='cubic-bezier(.2,.8,.2,1)';
 function snap(){const r={};document.querySelectorAll('.hand .card[data-k]').forEach(e=>{r[e.dataset.k]=e.getBoundingClientRect()});
-  const d=document.querySelector('.pile .card');return{hand:r,deck:d?d.getBoundingClientRect():null}}
+  const f={};document.querySelectorAll('.foe[data-pid]').forEach(e=>{const m=e.querySelectorAll('.mini .card');f[e.dataset.pid]={n:Number(e.querySelector('.cnt')?.textContent)||0,last:m.length?m[m.length-1].getBoundingClientRect():null,fan:e.querySelector('.mini')?.getBoundingClientRect()||null}});
+  const d=document.querySelector('.pile .card');return{hand:r,foes:f,deck:d?d.getBoundingClientRect():null}}
+function mk(html,to){const w=document.createElement('div');w.innerHTML=html;const c=w.firstElementChild;c.classList.add('fly');c.setAttribute('aria-hidden','true');
+  Object.assign(c.style,{position:'fixed',left:to.left+'px',top:to.top+'px',width:to.width+'px',margin:'0',zIndex:9,pointerEvents:'none'});c.style.setProperty('--cw',to.width+'px');
+  document.body.appendChild(c);return c}
+const rel=(from,to)=>({s:from.width/to.width,dx:from.left+from.width/2-(to.left+to.width/2),dy:from.top+from.height/2-(to.top+to.height/2)});
 function motion(before){const inPlay=G&&G.ph==='play',plen=inPlay?G.pile.length:-1,grew=inPlay&&lastPile>0&&plen>lastPile;lastPile=plen;
   if(!inPlay||calm())return;
   const had=Object.keys(before.hand).length>0,deck=document.querySelector('.pile .card');let i=0;
@@ -334,20 +340,28 @@ function motion(before){const inPlay=G&&G.ph==='play',plen=inPlay?G.pile.length:
     if(o){const dx=o.left-n.left,dy=o.top-n.top;if(Math.abs(dx)+Math.abs(dy)>1)e.animate([{translate:dx+'px '+dy+'px'},{translate:'0 0'}],{duration:280,easing:EASE})}
     else if(had&&deck){const dr=before.deck||deck.getBoundingClientRect(),dx=dr.left-n.left,dy=dr.top-n.top;
       e.animate([{translate:dx+'px '+dy+'px',opacity:0},{translate:'0 0',opacity:1}],{duration:380,delay:Math.min(i++,6)*70,easing:EASE,fill:'backwards'})}});
+  const dk=before.deck||(deck&&deck.getBoundingClientRect());
+  if(dk)document.querySelectorAll('.foe[data-pid]').forEach(e=>{const o=before.foes&&before.foes[e.dataset.pid];if(!o)return;
+    const n=Number(e.querySelector('.cnt')?.textContent)||0,m=[...e.querySelectorAll('.mini .card')],k=Math.min(n-o.n,4,m.length);
+    for(let j=0;j<k;j++){const slot=m[m.length-1-j],to=slot.getBoundingClientRect(),c=mk(backHTML('div','df'),to),r=rel(dk,to);slot.style.visibility='hidden';
+      const a=c.animate([{transform:`translate(${r.dx}px,${r.dy}px) scale(${r.s})`,opacity:.9},{transform:'none',opacity:1}],{duration:420,delay:j*90,easing:EASE,fill:'backwards'});
+      let d=false;const fin=()=>{if(d)return;d=true;c.remove();slot.style.visibility=''};a.onfinish=fin;a.oncancel=fin;setTimeout(fin,1200)}});
   if(!grew)return;const tgt=document.querySelector('.disc .card');if(!tgt)return;
-  let from=null;if(G.lp===me.pid&&playRect&&Date.now()-playAt<5000)from=playRect;
-  else{const f=document.querySelector('.foe[data-pid="'+G.lp+'"] .mini')||document.querySelector('.foe[data-pid="'+G.lp+'"]');if(f)from=f.getBoundingClientRect()}
+  const mine=G.lp===me.pid&&playRect&&Date.now()-playAt<5000,fo=!mine&&before.foes&&before.foes[G.lp],from=mine?playRect:fo?(fo.last||fo.fan):null;
   playRect=null;const t=tgt.getBoundingClientRect();
   if(!from){tgt.animate([{transform:'scale(1.15) rotate(-6deg)',opacity:.4},{transform:'none',opacity:1}],{duration:260,easing:EASE});return}
-  document.querySelectorAll('body>.fly').forEach(e=>e.remove());
-  const fly=tgt.cloneNode(true);fly.classList.remove('hid');fly.classList.add('fly');fly.setAttribute('aria-hidden','true');
-  Object.assign(fly.style,{position:'fixed',left:t.left+'px',top:t.top+'px',width:t.width+'px',margin:'0',zIndex:9,pointerEvents:'none'});fly.style.setProperty('--cw',t.width+'px');
-  document.body.appendChild(fly);flying=true;tgt.classList.add('hid');
-  const sx=from.width/t.width,dx=from.left+from.width/2-(t.left+t.width/2),dy=from.top+from.height/2-(t.top+t.height/2);
-  const a=fly.animate([{transform:`translate(${dx}px,${dy}px) scale(${sx}) rotate(-14deg)`},{transform:'translate(0,0) scale(1.06) rotate(3deg)',offset:.8},{transform:'none'}],{duration:480,easing:EASE});
-  let done=false;const end=()=>{if(done)return;done=true;fly.remove();if(document.querySelector('body>.fly'))return;flying=false;
-    const c=document.querySelector('.disc .card');if(c){c.classList.remove('hid');c.animate([{transform:'scale(1.04)'},{transform:'none'}],{duration:140})}};
-  a.onfinish=end;a.oncancel=end;setTimeout(end,900)}
+  document.querySelectorAll('body>.pf').forEach(e=>e.remove());
+  const face=cardHTML(OK.test(top())?top():'wW','pf','','div'),r=rel(from,t);flying=true;tgt.classList.add('hid');
+  let cur=null,done=false;const end=()=>{if(done)return;done=true;if(cur)cur.remove();if(document.querySelector('body>.pf'))return;flying=false;
+    const c=document.querySelector('.disc .card');if(c){c.classList.remove('hid');c.animate([{transform:'scale(1.05)'},{transform:'none'}],{duration:150})}};
+  setTimeout(end,1400);
+  if(mine){cur=mk(face,t);const a=cur.animate([{transform:`translate(${r.dx}px,${r.dy}px) scale(${r.s}) rotate(-14deg)`},{transform:'translate(0,0) scale(1.06) rotate(3deg)',offset:.8},{transform:'none'}],{duration:480,easing:EASE});a.onfinish=end;a.oncancel=end;return}
+  const mx=r.dx*.45,my=r.dy*.45,ms=(r.s+1)/2,P='perspective(700px) ';
+  cur=mk(backHTML('div','pf'),t);
+  const a1=cur.animate([{transform:`${P}translate(${r.dx}px,${r.dy}px) scale(${r.s}) rotateY(0deg) rotate(-8deg)`},{transform:`${P}translate(${mx}px,${my}px) scale(${ms}) rotateY(90deg) rotate(-4deg)`}],{duration:260,easing:'cubic-bezier(.4,0,1,1)'});
+  a1.oncancel=end;a1.onfinish=()=>{if(done)return;const old=cur;cur=mk(face,t);old.remove();
+    const a2=cur.animate([{transform:`${P}translate(${mx}px,${my}px) scale(${ms}) rotateY(-90deg) rotate(-4deg)`},{transform:`${P}translate(0,0) scale(1.05) rotateY(0deg) rotate(2deg)`,offset:.85},{transform:'none'}],{duration:320,easing:'cubic-bezier(0,0,.2,1)'});
+    a2.onfinish=end;a2.oncancel=end}}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
   ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span>`:'<span class="chip">Allein gegen Bots</span>'}
   <button class="btn ghost sm" data-a="anim" aria-pressed="${animOn}">Animationen ${animOn?'an':'aus'}</button>
@@ -373,8 +387,8 @@ function play(){const pr=present(),si=seatOf(me.pid),seat=G.seats[si],inS=si>=0,
   const order=inS?G.seats.map((_,i)=>G.seats[(si+i)%G.seats.length]).slice(1):G.seats;
   const foes=order.map(s=>{const n=cnt(s.pid),now=G.seats[G.turn]===s;
     return `<div class="foe ${now?'now':''}" data-pid="${esc(s.pid)}"><span class="n">${esc(s.name)}</span>
-    <div class="mini">${Array.from({length:Math.min(n,9)},()=>backHTML()).join('')}</div>
-    <span class="k">${n} ${n===1?'Karte':'Karten'} ${seatTags(s,pr)}</span>
+    <div class="fan"><div class="mini" style="--ov:${n>1?Math.min(-10,Math.round(Math.min(9,90/(Math.min(n,20)-1))-24)):-14}px">${Array.from({length:Math.min(n,20)},()=>backHTML()).join('')}</div><b class="cnt ${n===1?'one':''}" aria-label="${n} Karten">${n}</b></div>
+    <span class="k">${n===1?'Letzte Karte!':n+' Karten'} ${seatTags(s,pr)}</span>
     ${G.uno===s.pid&&inS?`<button class="sm catch" data-a="catch" ${b?'disabled':''}>Erwischt! +2</button>`:''}
     ${!s.bot&&mode!=='solo'&&!pr.has(s.pid)&&inS&&s.pid!==G.host?`<button class="sm alt" data-a="tobot" data-p="${esc(s.pid)}">Bot übernimmt</button>`:''}</div>`}).join('');
   const t=OK.test(top())?top():'wW',rc=CV[G.col]||'#fff';
