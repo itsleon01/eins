@@ -1,14 +1,17 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2d1c34">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Eins!">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
-<meta name="eins-version" content="9">
+<meta name="eins-version" content="10">
 <script>
 /* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
-(()=>{const V='9';
+(()=>{const V='10';
+  try{const h=document.documentElement,ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),pwa=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;h.classList.toggle('ios',ios);h.classList.toggle('pwa',pwa)}catch(e){}
   try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
     if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
@@ -25,7 +28,8 @@
 :root{color-scheme:dark;--bg:#1d1322;--felt:#2d1c34;--felt2:#3a2443;--ink:#f8f0e5;--mute:#c4adc9;--line:#ffffff22;--r:#e23d3d;--y:#f2c230;--g:#22a05e;--b:#2e6be2;--cw:70px}
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;min-height:100vh;background:radial-gradient(120% 90% at 50% 35%,var(--felt2),var(--felt) 45%,var(--bg));color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+html,body{overscroll-behavior:none}
+body{margin:0;min-height:100vh;touch-action:manipulation;-webkit-tap-highlight-color:transparent;background:radial-gradient(120% 90% at 50% 35%,var(--felt2),var(--felt) 45%,var(--bg));color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--y);outline-offset:2px}
@@ -45,7 +49,8 @@ button{cursor:pointer;touch-action:manipulation}
 .wheel b{font-size:calc(var(--cw)*.24);color:#fff;text-shadow:0 2px 0 #000a}
 .back{background:repeating-linear-gradient(45deg,#4a2b55 0 6px,#341d3d 6px 12px)}
 .back .cm{font-size:calc(var(--cw)*.3);background:var(--ink);color:#2d1c34;border-radius:50%;width:56%;aspect-ratio:1;display:grid;place-items:center;transform:rotate(-14deg);text-shadow:none}
-#lobby{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;max-width:1180px;margin:auto;padding:clamp(28px,5vw,72px) max(5vw,16px);min-height:100vh}
+#lobby{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;max-width:1180px;margin:auto;padding:max(clamp(28px,5vw,72px),env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(clamp(28px,5vw,72px),env(safe-area-inset-bottom));min-height:100vh}
+.tip{display:flex;gap:10px;align-items:center;font-size:14px;padding:10px 12px;border-radius:14px;background:#ffffff12;border:1px solid var(--line);margin:0}.tip[hidden]{display:none}.tip span{flex:1}.tip .x{min-width:36px;min-height:36px}
 .hero{position:relative;height:min(52vh,420px);--cw:clamp(96px,13vw,150px)}
 .hero .card{position:absolute;left:50%;top:50%;margin:calc(var(--cw)*-.75) 0 0 calc(var(--cw)*-.5);transform-origin:50% 140%}
 .hero .card:nth-child(1){transform:rotate(-30deg)}.hero .card:nth-child(2){transform:rotate(-15deg)}.hero .card:nth-child(3){transform:rotate(0)}.hero .card:nth-child(4){transform:rotate(15deg)}.hero .card:nth-child(5){transform:rotate(30deg)}
@@ -73,14 +78,23 @@ input:focus{border-color:var(--y);outline:0}
       <button class="btn ghost" type="button" id="solo">Erst mal allein gegen Bots üben</button>
       <button class="btn ghost" type="button" id="own" style="display:none">Stattdessen eigenen Tisch eröffnen</button>
       <p class="note" id="st"></p>
+      <p class="tip" id="tip" hidden><span id="tipt"></span><button class="btn ghost sm" type="button" id="tipi" hidden>Installieren</button><button class="x" type="button" id="tipx" aria-label="Hinweis schließen">×</button></p>
     </form>
   </div>
   <div class="hero" aria-hidden="true" id="hero"></div>
 </main>
 
 <style>
-#table{display:none;min-height:100vh;flex-direction:column;max-width:1240px;margin:auto;padding:14px max(3vw,12px) 0}
-.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#table{display:none;min-height:100vh;flex-direction:column;max-width:1240px;margin:auto;padding:max(14px,env(safe-area-inset-top)) max(3vw,12px,env(safe-area-inset-right)) env(safe-area-inset-bottom)}
+:root{--bb:env(safe-area-inset-bottom)}html.ios:not(.pwa){--bb:calc(env(safe-area-inset-bottom) + 62px)}
+#table.playing{position:fixed;inset:0;height:100vh;height:100dvh;max-width:none;overflow:hidden;padding-bottom:0}
+#table.playing>*{width:100%;max-width:1240px;margin-inline:auto}
+#table.playing .mid{flex:1 1 auto;min-height:0;--cw:clamp(64px,min(11vw,16dvh),118px)}
+#table.playing .handw{flex:none;padding-bottom:var(--bb)}
+.menu{position:relative}.dd{position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:grid;min-width:220px;padding:6px;border-radius:14px;background:var(--felt);border:1px solid var(--line);box-shadow:0 12px 30px #000a}
+.dd button{min-height:46px;padding:10px 14px;border:0;border-radius:10px;background:none;text-align:left;font-weight:700}.dd button:hover,.dd button:focus-visible{background:#ffffff14}.dd .warn{color:#ff9c9c}
+.dots{min-width:44px;min-height:40px;border-radius:12px;border:2px solid var(--line);background:transparent;font-size:20px;line-height:1;font-weight:800;letter-spacing:1px}
+.top{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .logo{font:700 26px Fredoka,sans-serif;margin-right:auto}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#0003;border:1px solid var(--line);font-size:14px;font-weight:700}
 .code{font:600 20px Fredoka,sans-serif;letter-spacing:.08em}
@@ -128,7 +142,15 @@ input:focus{border-color:var(--y);outline:0}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cols button{min-height:72px;border-radius:14px;border:3px solid #fff;font-weight:800;font-size:17px;color:#fff;background:var(--rc)}
 @media(min-width:700px) and (min-height:900px){.hand{--cw:96px}.mid{--cw:136px}.foe{min-width:130px}}
-@media(max-width:600px){.mini{--cw:34px;--fw:104px}.hand{--cw:60px;justify-content:flex-start}.mid{--cw:84px}.foe{min-width:96px;padding:8px}.logo{font-size:22px}.info{justify-items:center;text-align:center}}
+@media(max-width:600px){.mini{--cw:34px;--fw:104px}.hand{--cw:60px;justify-content:flex-start}.mid{--cw:84px}.foe{min-width:96px;padding:8px}.logo{font-size:22px}.info{justify-items:center;text-align:center}
+  .top{padding-bottom:6px}.chip{padding:5px 10px}.code{font-size:17px}
+  #table.playing .foes{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;padding:8px 2px 4px;gap:8px;scrollbar-width:none}
+  #table.playing .foe{min-width:auto;padding:6px 10px;gap:2px;flex:none}#table.playing .foe .n{font-size:13px;max-width:90px}
+  #table.playing .mini{--cw:26px;--fw:74px}#table.playing .fan{padding:6px 16px 2px 0}#table.playing .cnt{min-width:24px;height:24px;font-size:14px;line-height:24px;top:-3px;right:-2px;padding:0 5px}
+  #table.playing .foe .k{display:none}#table.playing .sm{min-height:32px;padding:4px 10px}
+  #table.playing .mid{flex-wrap:wrap;align-content:center;gap:10px 22px;padding:4px 0}#table.playing .info{flex-basis:100%;max-width:none;gap:6px}
+  #table.playing .turn{font-size:20px}#table.playing .dirn{display:none}#table.playing .log li:not(:last-child){display:none}#table.playing .disc{gap:12px}
+  #table.playing .hand{--cw:clamp(52px,9dvh,66px);padding:20px 12px 8px}#table.playing .hint{margin:4px 0 0;font-size:13px}}
 </style>
 <main id="table"></main>
 
@@ -147,6 +169,7 @@ const me={pid:st('sessionStorage','eins.pid')||'p'+rid(8),name:clip(st('localSto
 st('sessionStorage','eins.pid',me.pid);
 const hasNet=!!(window.mqtt&&typeof window.mqtt.connect==='function');
 me.key=st('sessionStorage','eins.key')||rid(12);st('sessionStorage','eins.key',me.key);
+let menuOpen=false,leaveArm=false,wake=null;
 let playRect=null,playAt=0,flying=false,pickRect=null;
 let cl=null,hostCl=[],bi=0,brokerAt=0,G=null,code='',mode='',online=false,copied=false,an=0,pendN=0,pendAt=0,pickFor=null,joinAt=0,lastSig='',lastPile=-1,lastData=0,lastPing=0;
 const conns=new Map(),gone={};
@@ -289,7 +312,9 @@ $('#st').textContent=hasNet?'':'Die Verbindung konnte nicht geladen werden – d
 if(!hasNet)$('#jn').disabled=true;
 function say(t){$('#st').textContent=t;$('#st').className='note err'}
 function needName(){const n=clip($('#nm').value);if(!n){say('Bitte zuerst einen Namen eingeben.');$('#nm').focus();return true}me.name=n;st('localStorage','eins.name',n);return false}
-function show(t){$('#lobby').style.display=t?'none':'';$('#table').style.display=t?'flex':'none';lastSig='';render()}
+function show(t){$('#lobby').style.display=t?'none':'';$('#table').style.display=t?'flex':'none';lastSig='';render();keepAwake(t)}
+async function keepAwake(on){try{if(on){if(!wake&&navigator.wakeLock&&document.visibilityState==='visible'){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}}else if(wake){const w=wake;wake=null;await w.release()}}catch(e){wake=null}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode)keepAwake(true)});
 function startSolo(){mode='solo';code='';G=fresh();G.seats.push({pid:'b'+rid(8),name:'Robo',bot:1,w:0},{pid:'b'+rid(8),name:'Pixel',bot:1,w:0});show(true);publish()}
 function startHost(){mode='host';G=fresh();code=rid(4).toUpperCase();hostNet();try{location.hash='raum-'+code}catch(_){}show(true);publish()}
 function joinTable(){if(needName())return;const c=(invite||$('#cd').value).toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -304,12 +329,18 @@ function leave(){try{cl&&cl.end(true)}catch(_){}for(const c of hostCl){try{c.end
   try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}lobbyMode();show(false)}
 const link=()=>location.origin+location.pathname+'#raum-'+code;
 function cpMsg(t){const m=$('#cpm');if(m)m.textContent=t}
-function copyLink(){const u=link(),i=$('#lnk');
+function copyLink(){const u=link();let i=$('#lnk');if(!i){i=document.createElement('textarea');i.value=u;i.setAttribute('readonly','');i.style.cssText='position:fixed;opacity:0;top:0';document.body.appendChild(i);setTimeout(()=>i.remove(),2000)}
   const fb=()=>{if(i){i.focus();i.setSelectionRange(0,u.length);try{if(document.execCommand('copy')){cpMsg('Link kopiert ✓');return}}catch(e){}}
     cpMsg('Link ist markiert – jetzt selbst kopieren (Strg+C oder lange drücken).')};
   try{if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(u).then(()=>cpMsg('Link kopiert ✓'),fb);else fb()}catch(e){fb()}}
 function shareLink(){try{navigator.share({title:'Eins!',text:'Spiel mit mir Eins! – Tisch '+code,url:link()}).catch(()=>{})}catch(e){copyLink()}}
 lobbyMode();
+{const h=document.documentElement,tip=$('#tip'),done=st('localStorage','eins.tip')==='x';let bip=null;
+  const showTip=t=>{if(done||h.classList.contains('pwa'))return;$('#tipt').textContent=t;tip.hidden=false};
+  if(h.classList.contains('ios'))showTip('Tipp: Für Vollbild ohne Browserleisten unten auf Teilen tippen und „Zum Home-Bildschirm“ wählen.');
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('#tipi').hidden=false;showTip('Tipp: Als App installieren – dann läuft das Spiel im Vollbild.')});
+  $('#tipi').addEventListener('click',()=>{if(bip){bip.prompt();bip=null;tip.hidden=true}});
+  $('#tipx').addEventListener('click',()=>{tip.hidden=true;st('localStorage','eins.tip','x')})}
 try{const h=JSON.parse(st('sessionStorage','eins.host')||'null');
   if(hasNet&&h&&/^[A-Z0-9]{4}$/.test(h.code)&&validG(h.G)){mode='host';code=h.code;G=h.G;G.host=me.pid;hostNet();show(true)}
   else{const j=st('sessionStorage','eins.join');if(hasNet&&j&&/^[A-Z0-9]{4}$/.test(j)&&me.name){mode='client';code=j;joinAt=Date.now();clientNet();show(true)}}}catch(e){}
@@ -317,9 +348,10 @@ try{const h=JSON.parse(st('sessionStorage','eins.host')||'null');
 /* ---- Tisch zeichnen ---- */
 function render(){if($('#table').style.display!=='flex')return;
   const pr=[...present()].sort().join();
-  const sig=[animOn,G&&G.v,busy(),pr,pickFor,live(),!!(cl&&cl.connected),copied,code,mode,invite,!G&&Date.now()-joinAt>12000].join('|');
+  const sig=[menuOpen,leaveArm,animOn,G&&G.v,busy(),pr,pickFor,live(),!!(cl&&cl.connected),copied,code,mode,invite,!G&&Date.now()-joinAt>12000].join('|');
   if(sig===lastSig)return;lastSig=sig;
   const hs=document.querySelector('.hand'),sl=hs?hs.scrollLeft:0,before=snap();
+  $('#table').classList.toggle('playing',!!G&&G.ph==='play');
   $('#table').innerHTML=head()+(G?(G.ph==='play'?play():lobby()):waiting())+picker();
   const h2=document.querySelector('.hand');if(h2)h2.scrollLeft=sl;
   try{motion(before)}catch(e){}}
@@ -363,9 +395,11 @@ function motion(before){const inPlay=G&&G.ph==='play',plen=inPlay?G.pile.length:
     const a2=cur.animate([{transform:`${P}translate(${mx}px,${my}px) scale(${ms}) rotateY(-90deg) rotate(-4deg)`},{transform:`${P}translate(0,0) scale(1.05) rotateY(0deg) rotate(2deg)`,offset:.85},{transform:'none'}],{duration:320,easing:'cubic-bezier(0,0,.2,1)'});
     a2.onfinish=end;a2.oncancel=end}}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
-  ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span>`:'<span class="chip">Allein gegen Bots</span>'}
-  <button class="btn ghost sm" data-a="anim" aria-pressed="${animOn}">Animationen ${animOn?'an':'aus'}</button>
-  <button class="btn ghost sm" data-a="leave">Tisch verlassen</button></header>`}
+  ${mode!=='solo'?`<span class="chip" title="${live()?'verbunden':'verbinde …'}"><i class="dot ${live()?'':'off'}"></i><span class="code">${esc(code)}</span></span>`:'<span class="chip">Gegen Bots</span>'}
+  <div class="menu"><button class="dots" data-a="menu" aria-expanded="${menuOpen}" aria-label="Menü">⋯</button>${menuOpen?`<div class="dd" role="menu">
+    ${mode!=='solo'?`<button role="menuitem" data-a="${navigator.share?'share':'copy'}">${navigator.share?'Einladungslink teilen …':'Einladungslink kopieren'}</button>`:''}
+    <button role="menuitem" data-a="anim">Animationen: ${animOn?'an':'aus'}</button>
+    <button role="menuitem" class="warn" data-a="leave">${leaveArm?'Wirklich verlassen? Nochmal tippen':'Tisch verlassen'}</button></div>`:''}</div></header>`}
 function waiting(){const late=Date.now()-joinAt>12000,net=!!(cl&&cl.connected);
   const h=!net?'Verbinde mit dem Server …':late?'Tisch '+esc(code)+' antwortet nicht':'Suche den Tisch '+esc(code)+' …';
   const t=!net?'Das dauert normalerweise nur einen Moment.':late?'Ich versuche es weiter. Prüf, ob der Code stimmt und ob der Gastgeber die Seite gerade offen hat.':'Server erreicht – warte auf den Gastgeber.';
@@ -397,9 +431,9 @@ function play(){const pr=present(),si=seatOf(me.pid),seat=G.seats[si],inS=si>=0,
   return `<section class="foes">${foes}</section>
   <section class="mid">
     <button class="pile ${my&&!drewMe&&!b?'go':''}" data-a="draw" ${my&&!drewMe&&!b?'':'disabled'} aria-label="Karte ziehen">${backHTML()}<span>${my&&!drewMe?(P?P+' Karten ziehen':'Ziehen'):deckLeft()+' im Stapel'}</span></button>
-    <div class="disc" style="--rc:${rc}">${cardHTML(t,flying?'hid':'','','div')}<span class="colp"><i></i>${CN[G.col]||''}${P?`<b class="penb">+${P} offen</b>`:''}</span></div>
+    <div class="disc" style="--rc:${rc}">${cardHTML(t,flying?'hid':'','','div')}<span class="colp"><i></i>${CN[G.col]||''} <span aria-label="Richtung">${G.dir===1?'↻':'↺'}</span>${P?`<b class="penb">+${P} offen</b>`:''}</span></div>
     <div class="info"><div class="turn">${status}</div>
-      <span class="note">Richtung ${G.dir===1?'↻ im Uhrzeigersinn':'↺ gegen den Uhrzeigersinn'}</span>
+      <span class="note dirn">Richtung ${G.dir===1?'↻ im Uhrzeigersinn':'↺ gegen den Uhrzeigersinn'}</span>
       <div class="acts">${showUno?'<button class="btn unob" data-a="uno">Eins! rufen</button>':''}${my&&drewMe&&!b?'<button class="btn ghost" data-a="pass">Weiter</button>':''}</div>
       <ul class="log">${(Array.isArray(G.log)?G.log:[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ul></div>
   </section>
@@ -410,12 +444,15 @@ function play(){const pr=present(),si=seatOf(me.pid),seat=G.seats[si],inS=si>=0,
 function picker(){if(!pickFor)return'';return `<div class="pick" data-a="nopick"><div role="dialog" aria-label="Farbe wählen"><h3>Welche Farbe wünschst du dir?</h3>
   <div class="cols">${[...COLS].map(c=>`<button style="--rc:${CV[c]}${c==='y'?';color:#2b1c00':''}" data-a="col" data-col="${c}">${CN[c]}</button>`).join('')}</div>
   <button class="btn ghost" data-a="nopick">Abbrechen</button></div></div>`}
-$('#table').addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||el.disabled)return;const a=el.dataset.a;
+$('#table').addEventListener('click',e=>{const el=e.target.closest('[data-a]');
+  if(menuOpen&&!e.target.closest('.menu')){menuOpen=false;leaveArm=false;render()}
+  if(!el||el.disabled)return;const a=el.dataset.a;
+  if(a==='menu'){menuOpen=!menuOpen;leaveArm=false;render();return}
   if(a==='nopick'){if(e.target!==el)return;pickFor=null;lastSig='';render();return}
-  if(a==='leave'){leave();return}
+  if(a==='leave'){const inMenu=!!el.closest('.dd');if(inMenu&&!leaveArm&&G&&G.ph==='play'){leaveArm=true;render();return}menuOpen=false;leaveArm=false;leave();return}
   if(a==='anim'){animOn=!animOn;st('localStorage','eins.anim',animOn?'1':'0');render();return}
-  if(a==='copy'){copyLink();return}
-  if(a==='share'){shareLink();return}
+  if(a==='copy'){const m=!!el.closest('.dd');copyLink();if(m){menuOpen=false;render()}return}
+  if(a==='share'){shareLink();menuOpen=false;render();return}
   if(a==='play'){const c=el.dataset.c,r=el.getBoundingClientRect();if(c[0]==='w'){pickFor=c;pickRect=r;lastSig='';render()}else{playRect=r;playAt=Date.now();act({k:'play',c})}return}
   if(a==='col'){const c=pickFor;pickFor=null;playRect=pickRect;playAt=Date.now();lastSig='';act({k:'play',c,col:el.dataset.col});return}
   if(['rm','tobot'].includes(a)){act({k:a,p:el.dataset.p});return}
