@@ -54,14 +54,16 @@ input:focus{border-color:var(--y);outline:0}
 <main id="lobby">
   <div class="intro">
     <h1>Eins!</h1>
-    <p class="lead">Die Kartenrunde nach den bekannten Regeln: Farbe oder Zahl bedienen, Aktionskarten ausspielen und bei der vorletzten Karte „Eins!“ rufen, bevor dich jemand erwischt.</p>
+    <p class="lead" id="lead">Die Kartenrunde nach den bekannten Regeln: Farbe oder Zahl bedienen, Aktionskarten ausspielen und bei der vorletzten Karte „Eins!“ rufen, bevor dich jemand erwischt.</p>
     <form class="form" id="f">
       <div><label for="nm">Dein Name</label><input id="nm" maxlength="16" autocomplete="nickname" placeholder="z. B. Leon"></div>
       <button class="btn" type="submit" id="mk">Neuen Tisch eröffnen</button>
-      <div class="or">oder mit Code beitreten</div>
-      <div class="row"><input id="cd" maxlength="4" placeholder="Code, z. B. K7QM" autocapitalize="characters" aria-label="Tisch-Code"><button class="btn ghost" type="button" id="jn">Beitreten</button></div>
+      <div id="jnrow" style="display:grid"></div>
+      <div class="or" id="orl">oder mit Code beitreten</div>
+      <div class="row" id="cdrow"><input id="cd" maxlength="4" placeholder="Code, z. B. K7QM" autocapitalize="characters" aria-label="Tisch-Code"><button class="btn ghost" type="button" id="jn">Beitreten</button></div>
       <button class="btn ghost" type="button" id="solo">Erst mal allein gegen Bots üben</button>
-      <p class="note" id="st">Lade …</p>
+      <button class="btn ghost" type="button" id="own" style="display:none">Stattdessen eigenen Tisch eröffnen</button>
+      <p class="note" id="st"></p>
     </form>
   </div>
   <div class="hero" aria-hidden="true" id="hero"></div>
@@ -119,7 +121,7 @@ input:focus{border-color:var(--y);outline:0}
 </style>
 <main id="table"></main>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js" integrity="sha384-ilRYg/zm2XqUafLvBoGVk40UfNRnvUkYMy+e/JPo4YgsFR6X9Q3jYEkqFQXquX4r" crossorigin="anonymous"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -132,11 +134,10 @@ const st=(s,k,v)=>{try{const o=window[s];if(v===undefined)return o.getItem(k);if
 const clip=s=>String(s||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,16);
 const me={pid:st('sessionStorage','eins.pid')||'p'+rid(8),name:clip(st('localStorage','eins.name'))};
 st('sessionStorage','eins.pid',me.pid);
-const PFX='itsleon01-eins-',hasPeer=typeof window.Peer==='function';
-let peer=null,conn=null,connAt=0,G=null,code='',mode='',online=false,copied=false,an=0,pendN=0,pendAt=0,pickFor=null,joinAt=0,lastSig='',lastPile=-1,lastData=0,lastPing=0,lastKeep=0,lastRe=0;
+const hasNet=!!(window.mqtt&&typeof window.mqtt.connect==='function');
+me.key=st('sessionStorage','eins.key')||rid(12);st('sessionStorage','eins.key',me.key);
+let cl=null,hostCl=[],bi=0,brokerAt=0,G=null,code='',mode='',online=false,copied=false,an=0,pendN=0,pendAt=0,pickFor=null,joinAt=0,lastSig='',lastPile=-1,lastData=0,lastPing=0;
 const conns=new Map(),gone={};
-$('#st').textContent=hasPeer?'Eröffne einen Tisch und schick deinen Freunden den Link oder Code.':'Die Verbindung konnte nicht geladen werden – du kannst gegen Bots spielen.';
-if(!hasPeer)$('#jn').disabled=true;
 
 /* ---- Karten ---- */
 const OK=/^[rgbyw][0-9SRDWF]$/;
@@ -205,103 +206,116 @@ function botMove(si){const pid=G.seats[si].pid,h=split(G.hands[pid]);
   o.sort((a,b)=>rk(b)-rk(a));const c=o[0];if(h.length===2)G.said=pid;
   apply(pid,{k:'play',c,col:bestCol(h.filter((x,i)=>i!==h.indexOf(c)))})}
 
-/* ---- Verbindung: Gastgeber-Browser ist der Server, PeerJS vermittelt ---- */
+/* ---- Verbindung: Gastgeber-Browser ist der Server, öffentliche MQTT-Relays leiten weiter ---- */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
+const NS='itsleon01-eins/v1/';
+const T=()=>NS+code.toLowerCase();
 const validG=g=>g&&typeof g==='object'&&typeof g.v==='number'&&Array.isArray(g.seats)&&g.seats.length<=8&&g.hands&&typeof g.hands==='object'&&g.seats.every(s=>s&&typeof s.pid==='string'&&/^[pb][a-z0-9]{8}$/.test(s.pid));
 const present=()=>mode==='host'?new Set([me.pid,...conns.keys()]):mode==='client'?new Set(Array.isArray(G&&G.on)?G.on:[]):new Set(G?G.seats.map(s=>s.pid):[]);
+const mq=(u)=>mqtt.connect(u,{clientId:'e'+rid(12),connectTimeout:8000,reconnectPeriod:2500,keepalive:20,clean:true});
+const parse=m=>{try{const d=JSON.parse(m.toString());return d&&typeof d==='object'?d:null}catch(e){return null}};
 function viewFor(pid){const c={};for(const s of G.seats)c[s.pid]=split(G.hands[s.pid]).length;
   return{...G,hands:{[pid]:G.hands[pid]||''},deck:'',deckN:split(G.deck).length,cnt:c,on:[...present()]}}
-function sendAll(){for(const [pid,c] of conns){try{if(c.open)c.send({t:'state',g:viewFor(pid)})}catch(e){}}lastKeep=Date.now()}
+function sendTo(pid){const c=conns.get(pid),h=c&&hostCl[c.b];if(h&&h.connected)h.publish(T()+'/c/'+pid+c.key,JSON.stringify({t:'state',g:viewFor(pid)}),{qos:0})}
+function sendAll(){for(const pid of conns.keys())sendTo(pid)}
 function publish(){if(!G)return;G.v++;if(mode==='host'){sendAll();st('sessionStorage','eins.host',JSON.stringify({code,G}))}render()}
-function hostPeer(restoring){const p=new Peer(PFX+code.toLowerCase(),{debug:0});peer=p;
-  p.on('open',()=>{online=true;try{location.hash='raum-'+code}catch(e){}st('sessionStorage','eins.host',JSON.stringify({code,G}));lastSig='';render()});
-  p.on('connection',c=>{c.last=Date.now();c.on('data',d=>onHostData(c,d));c.on('close',()=>dropConn(c));c.on('error',()=>dropConn(c))});
-  p.on('disconnected',()=>{online=false;render()});
-  p.on('error',e=>{if(peer!==p)return;
-    if(e.type==='unavailable-id'){p.destroy();peer=null;if(restoring)setTimeout(()=>{if(mode==='host'&&!peer)hostPeer(true)},3000);else{code=rid(4).toUpperCase();hostPeer(false)}}
-    else if(e.type!=='peer-unavailable'){online=false;render()}})}
-function onHostData(c,d){if(!d||typeof d!=='object'||!G)return;c.last=Date.now();
-  if(d.t==='hello'&&typeof d.pid==='string'&&/^p[a-z0-9]{8}$/.test(d.pid)&&d.pid!==me.pid){const old=conns.get(d.pid);if(old&&old!==c){try{old.close()}catch(e){}}
-    c.pid=d.pid;c.name=clip(d.name);conns.set(d.pid,c);syncSeats();publish();return}
-  if(!c.pid)return;
-  if(d.t==='act'&&d.a&&typeof d.a==='object'&&typeof d.a.n==='number'&&d.a.n>(G.ack[c.pid]||0)){G.ack[c.pid]=d.a.n;apply(c.pid,d.a);publish()}}
-function dropConn(c){if(c.pid&&conns.get(c.pid)===c){conns.delete(c.pid);if(G)publish()}}
+function hostNet(){hostCl=BROKERS.map((u,i)=>{const c=mq(u);
+  c.on('connect',()=>{c.subscribe(T()+'/up',{qos:1});online=true;render()});
+  c.on('message',(tp,m)=>onHostMsg(i,m));
+  c.on('close',()=>{online=hostCl.some(x=>x.connected);render()});
+  c.on('error',()=>{});return c})}
+function onHostMsg(b,m){const d=parse(m);if(!d||!G)return;const pid=d.pid,key=d.key,now=Date.now();
+  if(typeof pid!=='string'||!/^p[a-z0-9]{8}$/.test(pid)||pid===me.pid||typeof key!=='string'||!/^[a-z0-9]{12}$/.test(key))return;
+  let c=conns.get(pid);if(c&&c.key!==key){if(now-c.last<15000)return;c=null}
+  const isNew=!c;if(!c){c={key,b,name:'',last:now};conns.set(pid,c)}c.b=b;c.last=now;
+  if(d.t==='hello'){const n=clip(d.name),ch=n!==c.name;c.name=n;if(isNew||ch){syncSeats();publish()}else sendTo(pid);return}
+  if(d.t==='act'&&d.a&&typeof d.a==='object'&&typeof d.a.n==='number'&&d.a.n>(G.ack[pid]||0)){G.ack[pid]=d.a.n;apply(pid,d.a);publish()}}
 function syncSeats(){let ch=false;const now=Date.now();
-  for(const [pid,c] of conns){if(now-(c.last||now)>15000){try{c.close()}catch(e){}conns.delete(pid);ch=true;continue}
+  for(const [pid,c] of conns){if(now-c.last>15000){conns.delete(pid);ch=true;continue}
     const j=seatOf(pid);
     if(j<0&&G.ph!=='play'&&G.seats.length<8&&c.name){G.seats.push({pid,name:c.name,w:0});log(c.name+' setzt sich an den Tisch');ch=true}
     else if(j>=0&&c.name&&G.seats[j].name!==c.name){G.seats[j].name=c.name;ch=true}}
   if(G.ph!=='play'){const pr=present();for(const s of [...G.seats]){if(s.bot||pr.has(s.pid)){delete gone[s.pid];continue}
     gone[s.pid]=gone[s.pid]||now;if(now-gone[s.pid]>10000){G.seats.splice(seatOf(s.pid),1);delete G.ack[s.pid];ch=true}}}
   return ch}
-function clientPeer(){const p=new Peer({debug:0});peer=p;
-  p.on('open',()=>connect());
-  p.on('disconnected',()=>{online=false;render()});
-  p.on('error',e=>{if(peer!==p)return;if(e.type==='peer-unavailable'){try{conn&&conn.close()}catch(_){}conn=null}online=false;render()})}
-function connect(){if(!peer||peer.destroyed||peer.disconnected||!peer.id||(conn&&conn.open))return;
-  const c=peer.connect(PFX+code.toLowerCase(),{reliable:true,serialization:'json'});conn=c;connAt=Date.now();
-  c.on('open',()=>{if(conn!==c)return;online=true;lastData=lastPing=Date.now();c.send({t:'hello',pid:me.pid,name:me.name});render()});
-  c.on('data',d=>{if(conn!==c||!d||d.t!=='state'||!validG(d.g))return;lastData=Date.now();G=d.g;render()});
-  const lost=()=>{if(conn===c){conn=null;online=false;render()}};c.on('close',lost);c.on('error',lost)}
+function clientNet(){if(cl){try{cl.end(true)}catch(e){}}brokerAt=Date.now();const c=mq(BROKERS[bi%BROKERS.length]);cl=c;
+  c.on('connect',()=>{if(cl!==c)return;c.subscribe(T()+'/c/'+me.pid+me.key,{qos:0},()=>hello());render()});
+  c.on('message',(tp,m)=>{if(cl!==c)return;const d=parse(m);if(!d||d.t!=='state'||!validG(d.g))return;lastData=Date.now();G=d.g;render()});
+  c.on('close',()=>{if(cl===c)render()});c.on('error',()=>{})}
+function hello(){lastPing=Date.now();if(cl&&cl.connected)cl.publish(T()+'/up',JSON.stringify({t:'hello',pid:me.pid,key:me.key,name:me.name}),{qos:0})}
+const live=()=>mode==='host'?online:mode==='client'?!!(cl&&cl.connected)&&Date.now()-lastData<12000:true;
 function tick(){const now=Date.now();
-  if(peer&&!peer.destroyed&&peer.disconnected&&now-lastRe>4000){lastRe=now;try{peer.reconnect()}catch(e){}}
-  if(mode==='client'){
-    if(conn&&!conn.open&&now-connAt>9000){try{conn.close()}catch(e){}conn=null}
-    if(!conn&&now-connAt>2500)connect();
-    if(conn&&conn.open){if(now-lastPing>4000){lastPing=now;try{conn.send({t:'ping'})}catch(e){}}if(now-lastData>12000){try{conn.close()}catch(e){}conn=null;online=false}}}
+  if(mode==='client'){if(now-lastPing>3000)hello();
+    const quiet=now-Math.max(lastData,brokerAt);if(quiet>11000&&now-brokerAt>11000){bi++;clientNet()}}
   if(G&&isHost()){let ch=mode==='host'?syncSeats():false;
     if(G.ph==='play'){const s=G.seats[G.turn];
       if(s&&s.bot&&now-G.t>1100){botMove(G.turn);ch=true}
       else if(G.uno&&now-G.unoT>2800){const b=G.seats.find(x=>x.bot&&x.pid!==G.uno),ex=G.seats[seatOf(G.uno)];if(b&&ex&&!ex.bot){apply(b.pid,{k:'catch'});ch=true}}}
-    if(ch)publish();else if(mode==='host'&&now-lastKeep>4000)sendAll()}
+    if(ch)publish()}
   render()}
 setInterval(tick,600);
 function act(a){if(!G)return;if(isHost()){apply(me.pid,a);publish();return}
-  if(!conn||!conn.open)return;an=Math.max(an+1,Date.now());pendN=an;pendAt=Date.now();try{conn.send({t:'act',a:{...a,n:an}})}catch(e){}render()}
+  if(!cl||!cl.connected)return;an=Math.max(an+1,Date.now());pendN=an;pendAt=Date.now();
+  cl.publish(T()+'/up',JSON.stringify({t:'act',pid:me.pid,key:me.key,a:{...a,n:an}}),{qos:1});render()}
 const busy=()=>!!G&&!isHost()&&pendN>(G.ack&&G.ack[me.pid]||0)&&Date.now()-pendAt<3000;
 
 /* ---- Lobby ---- */
-const m=location.hash.match(/^#raum-([a-z0-9]{4})$/i);if(m)$('#cd').value=m[1].toUpperCase();
+const m=location.hash.match(/^#raum-([a-z0-9]{4})$/i);
+let invite=m?m[1].toUpperCase():'';
+function lobbyMode(){const iv=!!invite;
+  $('#cd').value=invite||$('#cd').value;
+  $('#lead').textContent=iv?'Du bist an den Tisch '+invite+' eingeladen. Gib deinen Namen ein und tritt bei.':'Die Kartenrunde nach den bekannten Regeln: Farbe oder Zahl bedienen, Aktionskarten ausspielen und bei der vorletzten Karte „Eins!“ rufen, bevor dich jemand erwischt.';
+  $('#mk').style.display=iv?'none':'';$('#orl').style.display=iv?'none':'';$('#solo').style.display=iv?'none':'';
+  $('#jn').className=iv?'btn':'btn ghost';$('#jn').textContent=iv?'Tisch '+invite+' beitreten':'Beitreten';
+  $('#cdrow').style.display=iv?'none':'';$('#own').style.display=iv?'':'none';
+  if(iv)$('#jnrow').append($('#jn'));else $('#cdrow').append($('#jn'))}
 $('#nm').value=me.name;
+$('#st').textContent=hasNet?'':'Die Verbindung konnte nicht geladen werden – du kannst gegen Bots spielen.';
+if(!hasNet)$('#jn').disabled=true;
 function say(t){$('#st').textContent=t;$('#st').className='note err'}
 function needName(){const n=clip($('#nm').value);if(!n){say('Bitte zuerst einen Namen eingeben.');$('#nm').focus();return true}me.name=n;st('localStorage','eins.name',n);return false}
 function show(t){$('#lobby').style.display=t?'none':'';$('#table').style.display=t?'flex':'none';lastSig='';render()}
 function startSolo(){mode='solo';code='';G=fresh();G.seats.push({pid:'b'+rid(8),name:'Robo',bot:1,w:0},{pid:'b'+rid(8),name:'Pixel',bot:1,w:0});show(true);publish()}
-$('#f').addEventListener('submit',e=>{e.preventDefault();if(needName())return;if(!hasPeer){startSolo();return}
-  mode='host';G=fresh();code=rid(4).toUpperCase();hostPeer(false);show(true);publish()});
+function startHost(){mode='host';G=fresh();code=rid(4).toUpperCase();hostNet();try{location.hash='raum-'+code}catch(_){}show(true);publish()}
+function joinTable(){if(needName())return;const c=(invite||$('#cd').value).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length!==4){say('Der Code hat 4 Zeichen.');return}if(!hasNet)return;
+  mode='client';code=c;G=null;joinAt=Date.now();lastData=0;bi=0;st('sessionStorage','eins.join',c);try{location.hash='raum-'+c}catch(_){}clientNet();show(true)}
+$('#f').addEventListener('submit',e=>{e.preventDefault();if(invite){joinTable();return}if(needName())return;if(!hasNet){startSolo();return}startHost()});
 $('#solo').addEventListener('click',()=>{if(!needName())startSolo()});
-$('#jn').addEventListener('click',()=>{if(needName())return;const c=$('#cd').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(c.length!==4){say('Der Code hat 4 Zeichen.');return}if(!hasPeer)return;
-  mode='client';code=c;G=null;joinAt=Date.now();st('sessionStorage','eins.join',c);try{location.hash='raum-'+c}catch(_){}clientPeer();show(true)});
-function leave(){try{conn&&conn.close()}catch(_){}try{peer&&peer.destroy()}catch(_){}
-  peer=null;conn=null;conns.clear();G=null;code='';mode='';online=false;st('sessionStorage','eins.host',null);st('sessionStorage','eins.join',null);
-  try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}show(false)}
+$('#jn').addEventListener('click',joinTable);
+$('#own').addEventListener('click',()=>{invite='';lobbyMode()});
+function leave(){try{cl&&cl.end(true)}catch(_){}for(const c of hostCl){try{c.end(true)}catch(_){}}
+  cl=null;hostCl=[];conns.clear();G=null;code='';mode='';online=false;invite='';st('sessionStorage','eins.host',null);st('sessionStorage','eins.join',null);
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}lobbyMode();show(false)}
 function copyLink(){const u=location.origin+location.pathname+'#raum-'+code;
-  const done=()=>{copied=true;render();setTimeout(()=>{copied=false;render()},1800)};
-  if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{});}
+  const done=()=>{copied=true;lastSig='';render();setTimeout(()=>{copied=false;lastSig='';render()},1800)};
+  if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{})}
+lobbyMode();
 try{const h=JSON.parse(st('sessionStorage','eins.host')||'null');
-  if(hasPeer&&h&&/^[A-Z0-9]{4}$/.test(h.code)&&validG(h.G)){mode='host';code=h.code;G=h.G;G.host=me.pid;hostPeer(true);show(true)}
-  else{const j=st('sessionStorage','eins.join');if(hasPeer&&j&&/^[A-Z0-9]{4}$/.test(j)&&me.name){mode='client';code=j;joinAt=Date.now();clientPeer();show(true)}}}catch(e){}
+  if(hasNet&&h&&/^[A-Z0-9]{4}$/.test(h.code)&&validG(h.G)){mode='host';code=h.code;G=h.G;G.host=me.pid;hostNet();show(true)}
+  else{const j=st('sessionStorage','eins.join');if(hasNet&&j&&/^[A-Z0-9]{4}$/.test(j)&&me.name){mode='client';code=j;joinAt=Date.now();clientNet();show(true)}}}catch(e){}
 
 /* ---- Tisch zeichnen ---- */
 function render(){if($('#table').style.display!=='flex')return;
   const pr=[...present()].sort().join();
-  const sig=[G&&G.v,busy(),pr,pickFor,online,copied,code,mode,!G&&Date.now()-joinAt>8000].join('|');
+  const sig=[G&&G.v,busy(),pr,pickFor,live(),!!(cl&&cl.connected),copied,code,mode,invite,!G&&Date.now()-joinAt>12000].join('|');
   if(sig===lastSig)return;lastSig=sig;
   const hs=document.querySelector('.hand'),sl=hs?hs.scrollLeft:0;
   $('#table').innerHTML=head()+(G?(G.ph==='play'?play():lobby()):waiting())+picker();
   const h2=document.querySelector('.hand');if(h2)h2.scrollLeft=sl}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
-  ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${online?'':'off'}"></i>${online?'verbunden':'verbinde …'}</span><button class="btn ghost sm" data-a="copy">${copied?'Link kopiert ✓':'Link kopieren'}</button>`:'<span class="chip">Allein gegen Bots</span>'}
+  ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span><button class="btn ghost sm" data-a="copy">${copied?'Link kopiert ✓':'Link kopieren'}</button>`:'<span class="chip">Allein gegen Bots</span>'}
   <button class="btn ghost sm" data-a="leave">Tisch verlassen</button></header>`}
-function waiting(){const late=Date.now()-joinAt>8000;
-  return `<div class="wait">${backHTML('div')}<p class="turn">${late?'Tisch '+esc(code)+' noch nicht gefunden':'Suche den Tisch '+esc(code)+' …'}</p>
-  <p class="note">${late?'Ich versuche es weiter. Prüf den Code und ob der Gastgeber die Seite offen hat.':'Einen Moment, der Gastgeber muss die Seite geöffnet haben.'}</p><button class="btn ghost" data-a="leave">Zurück</button></div>`}
+function waiting(){const late=Date.now()-joinAt>12000,net=!!(cl&&cl.connected);
+  const h=!net?'Verbinde mit dem Server …':late?'Tisch '+esc(code)+' antwortet nicht':'Suche den Tisch '+esc(code)+' …';
+  const t=!net?'Das dauert normalerweise nur einen Moment.':late?'Ich versuche es weiter. Prüf, ob der Code stimmt und ob der Gastgeber die Seite gerade offen hat.':'Server erreicht – warte auf den Gastgeber.';
+  return `<div class="wait">${backHTML('div')}<p class="turn">${h}</p><p class="note">${t}</p><button class="btn ghost" data-a="leave">Zurück</button></div>`}
 function seatTags(s,pr){const t=[];if(s.pid===me.pid)t.push('du');if(s.pid===G.host)t.push('leitet');if(s.bot)t.push('Bot');if(!s.bot&&mode!=='solo'&&!pr.has(s.pid))t.push('offline');return t.map(x=>`<span class="tag">${x}</span>`).join('')}
 function lobby(){const pr=present(),inS=seatOf(me.pid)>=0,b=busy()?'disabled':'';
   const w=G.ph==='end'?`<div class="win">${cardHTML('wW','','style="--cw:70px;margin:0 auto 10px"','div')}<h2>${esc(nm(G.win))} gewinnt!</h2><p class="note">Siege bisher stehen neben den Namen.</p></div>`:'';
   return `<section class="panel">${w}
   <div><h2 class="turn" style="margin:0 0 4px">${G.ph==='end'?'Nächste Runde':'Am Tisch'} · ${G.seats.length}/8</h2>
-  <p class="note">${mode!=='solo'?`Schick deinen Freunden den Link (oben „Link kopieren“) oder den Code <b>${esc(code)}</b>. Wer beitritt, erscheint hier automatisch.`:'Du spielst allein gegen Bots.'}</p></div>
+  <p class="note">${mode!=='solo'?`Schick deinen Freunden den Link (oben „Link kopieren“) oder den Code <b>${esc(code)}</b>. Wer beitritt, erscheint hier automatisch. Lass diese Seite offen, solange ihr spielt – dein Gerät leitet den Tisch.`:'Du spielst allein gegen Bots.'}</p></div>
   <ul class="seats">${G.seats.map(s=>`<li><span class="n">${esc(s.name)}</span>${seatTags(s,pr)}<span class="tag">${Number(s.w)||0} ${Number(s.w)===1?'Sieg':'Siege'}</span>${s.bot&&inS?`<button class="x" data-a="rm" data-p="${esc(s.pid)}" aria-label="${esc(s.name)} entfernen" ${b}>×</button>`:''}</li>`).join('')}</ul>
   ${inS?`<div class="acts"><button class="btn ghost" data-a="addbot" ${G.seats.length>=8?'disabled':b}>+ Bot dazusetzen</button>
   <button class="btn" data-a="start" ${G.seats.length<2?'disabled':b}>${G.ph==='end'?'Nächste Runde starten':'Spiel starten'}</button></div>
