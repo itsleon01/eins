@@ -5,10 +5,10 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
-<meta name="eins-version" content="5">
+<meta name="eins-version" content="6">
 <script>
 /* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
-(()=>{const V='5';
+(()=>{const V='6';
   try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
     if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
@@ -32,7 +32,7 @@ button{cursor:pointer;touch-action:manipulation}
 .btn{min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:var(--ink);color:#24152a;font-weight:800}
 .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
 .btn:disabled{opacity:.4;cursor:default}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){:not(.card),::before,::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <style>
@@ -316,13 +316,14 @@ try{const h=JSON.parse(st('sessionStorage','eins.host')||'null');
 /* ---- Tisch zeichnen ---- */
 function render(){if($('#table').style.display!=='flex')return;
   const pr=[...present()].sort().join();
-  const sig=[G&&G.v,busy(),pr,pickFor,live(),!!(cl&&cl.connected),copied,code,mode,invite,!G&&Date.now()-joinAt>12000].join('|');
+  const sig=[animOn,G&&G.v,busy(),pr,pickFor,live(),!!(cl&&cl.connected),copied,code,mode,invite,!G&&Date.now()-joinAt>12000].join('|');
   if(sig===lastSig)return;lastSig=sig;
   const hs=document.querySelector('.hand'),sl=hs?hs.scrollLeft:0,before=snap();
   $('#table').innerHTML=head()+(G?(G.ph==='play'?play():lobby()):waiting())+picker();
   const h2=document.querySelector('.hand');if(h2)h2.scrollLeft=sl;
   try{motion(before)}catch(e){}}
-const calm=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
+let animOn=st('localStorage','eins.anim')!=='0';
+const calm=()=>!animOn;
 const EASE='cubic-bezier(.2,.8,.2,1)';
 function snap(){const r={};document.querySelectorAll('.hand .card[data-k]').forEach(e=>{r[e.dataset.k]=e.getBoundingClientRect()});
   const d=document.querySelector('.pile .card');return{hand:r,deck:d?d.getBoundingClientRect():null}}
@@ -342,11 +343,12 @@ function motion(before){const inPlay=G&&G.ph==='play',plen=inPlay?G.pile.length:
   Object.assign(fly.style,{position:'fixed',left:t.left+'px',top:t.top+'px',width:t.width+'px',margin:'0',zIndex:9,pointerEvents:'none'});fly.style.setProperty('--cw',t.width+'px');
   document.body.appendChild(fly);flying=true;tgt.classList.add('hid');
   const sx=from.width/t.width,dx=from.left+from.width/2-(t.left+t.width/2),dy=from.top+from.height/2-(t.top+t.height/2);
-  const a=fly.animate([{transform:`translate(${dx}px,${dy}px) scale(${sx}) rotate(-14deg)`},{transform:'translate(0,0) scale(1.06) rotate(3deg)',offset:.8},{transform:'none'}],{duration:420,easing:EASE});
+  const a=fly.animate([{transform:`translate(${dx}px,${dy}px) scale(${sx}) rotate(-14deg)`},{transform:'translate(0,0) scale(1.06) rotate(3deg)',offset:.8},{transform:'none'}],{duration:480,easing:EASE});
   const end=()=>{fly.remove();flying=false;const c=document.querySelector('.disc .card');if(c){c.classList.remove('hid');c.animate([{transform:'scale(1.04)'},{transform:'none'}],{duration:140})}};
   a.onfinish=end;a.oncancel=end;setTimeout(()=>{if(flying&&fly.isConnected)end()},900)}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
   ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span>`:'<span class="chip">Allein gegen Bots</span>'}
+  <button class="btn ghost sm" data-a="anim" aria-pressed="${animOn}">Animationen ${animOn?'an':'aus'}</button>
   <button class="btn ghost sm" data-a="leave">Tisch verlassen</button></header>`}
 function waiting(){const late=Date.now()-joinAt>12000,net=!!(cl&&cl.connected);
   const h=!net?'Verbinde mit dem Server …':late?'Tisch '+esc(code)+' antwortet nicht':'Suche den Tisch '+esc(code)+' …';
@@ -395,6 +397,7 @@ function picker(){if(!pickFor)return'';return `<div class="pick" data-a="nopick"
 $('#table').addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||el.disabled)return;const a=el.dataset.a;
   if(a==='nopick'){if(e.target!==el)return;pickFor=null;lastSig='';render();return}
   if(a==='leave'){leave();return}
+  if(a==='anim'){animOn=!animOn;st('localStorage','eins.anim',animOn?'1':'0');render();return}
   if(a==='copy'){copyLink();return}
   if(a==='share'){shareLink();return}
   if(a==='play'){const c=el.dataset.c,r=el.getBoundingClientRect();if(c[0]==='w'){pickFor=c;pickRect=r;lastSig='';render()}else{playRect=r;playAt=Date.now();act({k:'play',c})}return}
