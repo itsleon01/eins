@@ -5,10 +5,10 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Eins! – Kartenrunde nach Uno-Regeln für Freunde im Browser.">
 <title>Eins! Kartenrunde</title>
-<meta name="eins-version" content="6">
+<meta name="eins-version" content="7">
 <script>
 /* Sorgt dafür, dass immer die neueste Version läuft – auch wenn der Browser eine alte zwischengespeichert hat. */
-(()=>{const V='6';
+(()=>{const V='7';
   try{const u=new URL(location.href);if(u.searchParams.has('r')||u.searchParams.has('v')){u.searchParams.delete('r');u.searchParams.delete('v');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/<meta name="eins-version" content="([^"]+)"/);
     if(!m||m[1]===V)return;let seen=null;try{seen=sessionStorage.getItem('eins.upd');sessionStorage.setItem('eins.upd',m[1])}catch(e){}
@@ -339,13 +339,15 @@ function motion(before){const inPlay=G&&G.ph==='play',plen=inPlay?G.pile.length:
   else{const f=document.querySelector('.foe[data-pid="'+G.lp+'"] .mini')||document.querySelector('.foe[data-pid="'+G.lp+'"]');if(f)from=f.getBoundingClientRect()}
   playRect=null;const t=tgt.getBoundingClientRect();
   if(!from){tgt.animate([{transform:'scale(1.15) rotate(-6deg)',opacity:.4},{transform:'none',opacity:1}],{duration:260,easing:EASE});return}
-  const fly=tgt.cloneNode(true);fly.classList.remove('hid');fly.setAttribute('aria-hidden','true');
+  document.querySelectorAll('body>.fly').forEach(e=>e.remove());
+  const fly=tgt.cloneNode(true);fly.classList.remove('hid');fly.classList.add('fly');fly.setAttribute('aria-hidden','true');
   Object.assign(fly.style,{position:'fixed',left:t.left+'px',top:t.top+'px',width:t.width+'px',margin:'0',zIndex:9,pointerEvents:'none'});fly.style.setProperty('--cw',t.width+'px');
   document.body.appendChild(fly);flying=true;tgt.classList.add('hid');
   const sx=from.width/t.width,dx=from.left+from.width/2-(t.left+t.width/2),dy=from.top+from.height/2-(t.top+t.height/2);
   const a=fly.animate([{transform:`translate(${dx}px,${dy}px) scale(${sx}) rotate(-14deg)`},{transform:'translate(0,0) scale(1.06) rotate(3deg)',offset:.8},{transform:'none'}],{duration:480,easing:EASE});
-  const end=()=>{fly.remove();flying=false;const c=document.querySelector('.disc .card');if(c){c.classList.remove('hid');c.animate([{transform:'scale(1.04)'},{transform:'none'}],{duration:140})}};
-  a.onfinish=end;a.oncancel=end;setTimeout(()=>{if(flying&&fly.isConnected)end()},900)}
+  let done=false;const end=()=>{if(done)return;done=true;fly.remove();if(document.querySelector('body>.fly'))return;flying=false;
+    const c=document.querySelector('.disc .card');if(c){c.classList.remove('hid');c.animate([{transform:'scale(1.04)'},{transform:'none'}],{duration:140})}};
+  a.onfinish=end;a.oncancel=end;setTimeout(end,900)}
 function head(){return `<header class="top"><span class="logo">Eins!</span>
   ${mode!=='solo'?`<span class="chip">Code <span class="code">${esc(code)}</span></span><span class="chip"><i class="dot ${live()?'':'off'}"></i>${live()?'verbunden':'verbinde …'}</span>`:'<span class="chip">Allein gegen Bots</span>'}
   <button class="btn ghost sm" data-a="anim" aria-pressed="${animOn}">Animationen ${animOn?'an':'aus'}</button>
